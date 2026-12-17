@@ -1,0 +1,1694 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SheetSQL IDE — Query CSV & XLSX with SQL in Browser</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- SheetJS (xlsx) for parsing CSV, XLSX, XLS -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <!-- AlaSQL for in-memory SQL execution -->
+  <script src="https://cdn.jsdelivr.net/npm/alasql@4.4.0/dist/alasql.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            sage: {
+              50: '#F2FBF5',
+              100: '#E0F7E9',
+              200: '#C8E6C9',
+              300: '#A7F3D0',
+              400: '#86EFAC',
+              500: '#6EE7B7',
+              600: '#34A853',
+              700: '#2E7D32',
+              800: '#1B5E20',
+              900: '#143D18',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Theme CSS Variables for clean crisp White/Black + Pale Green accents */
+    :root {
+      --bg-app: #F8FAF8;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F1F5F1;
+      --bg-hover: #E9F2E9;
+      --border: #E2E8E2;
+      --border-strong: #CBD5CB;
+      --text-primary: #1A1F1A;
+      --text-secondary: #4A554A;
+      --text-muted: #768576;
+      --accent: #86EFAC;
+      --accent-soft: #E6F9EC;
+      --accent-strong: #2E7D32;
+      --accent-border: #86EFAC;
+      --accent-ring: rgba(134, 239, 172, 0.45);
+      --sql-kw: #1B5E20;
+      --sql-fn: #0F766E;
+      --sql-str: #B45309;
+      --sql-num: #4338CA;
+      --sql-op: #4A554A;
+      --sql-comment: #859485;
+      --sql-ident: #115E59;
+      --scrollbar-thumb: #C8D4C8;
+      --scrollbar-track: #F1F5F1;
+    }
+
+    html.dark {
+      --bg-app: #0D0F0E;
+      --bg-surface: #141815;
+      --bg-subtle: #1A1F1B;
+      --bg-hover: #212923;
+      --border: #242B25;
+      --border-strong: #313B33;
+      --text-primary: #F0F4F0;
+      --text-secondary: #B8C4B8;
+      --text-muted: #7B8A7C;
+      --accent: #86EFAC;
+      --accent-soft: rgba(134, 239, 172, 0.12);
+      --accent-strong: #A7F3D0;
+      --accent-border: rgba(134, 239, 172, 0.45);
+      --accent-ring: rgba(134, 239, 172, 0.28);
+      --sql-kw: #86EFAC;
+      --sql-fn: #6EE7B7;
+      --sql-str: #FCD34D;
+      --sql-num: #93C5FD;
+      --sql-op: #CBD5E1;
+      --sql-comment: #5C6B5E;
+      --sql-ident: #A7F3D0;
+      --scrollbar-thumb: #2E3830;
+      --scrollbar-track: #111512;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: 'Inter', system-ui, sans-serif;
+      margin: 0;
+      overflow: hidden;
+    }
+
+    .surface {
+      background-color: var(--bg-surface);
+      border-color: var(--border);
+    }
+
+    .subtle {
+      background-color: var(--bg-subtle);
+      border-color: var(--border);
+    }
+
+    .text-main { color: var(--text-primary); }
+    .text-sub { color: var(--text-secondary); }
+    .text-dim { color: var(--text-muted); }
+
+    .accent-badge {
+      background-color: var(--accent-soft);
+      color: var(--accent-strong);
+      border: 1px solid var(--accent-border);
+    }
+
+    .pill-btn {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      transition: all 0.14s ease;
+    }
+    .pill-btn:hover {
+      background-color: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-strong);
+      transform: translateY(-1px);
+    }
+    .pill-btn:active {
+      transform: translateY(0);
+    }
+
+    .pill-col {
+      background-color: var(--accent-soft);
+      color: var(--accent-strong);
+      border: 1px solid var(--accent-border);
+      transition: all 0.14s ease;
+    }
+    .pill-col:hover {
+      filter: brightness(0.95);
+      box-shadow: 0 0 0 2px var(--accent-ring);
+    }
+    html.dark .pill-col:hover {
+      filter: brightness(1.12);
+    }
+
+    .run-btn {
+      background-color: var(--accent);
+      color: #0D1F12;
+      border: 1px solid rgba(20, 61, 24, 0.15);
+      transition: all 0.15s ease;
+    }
+    .run-btn:hover {
+      filter: brightness(0.95);
+      box-shadow: 0 2px 10px var(--accent-ring);
+    }
+    html.dark .run-btn:hover {
+      filter: brightness(1.06);
+      box-shadow: 0 0 14px var(--accent-ring);
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--border-strong);
+    }
+
+    /* SQL Syntax Highlighting Overlay Editor */
+    .editor-wrap {
+      position: relative;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 13.5px;
+      line-height: 1.65;
+    }
+
+    .editor-layer {
+      margin: 0;
+      padding: 12px 16px;
+      border: 0;
+      font-family: inherit;
+      font-size: inherit;
+      line-height: inherit;
+      letter-spacing: 0;
+      tab-size: 2;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #sqlHighlight {
+      pointer-events: none;
+      color: var(--text-primary);
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    #sqlInput {
+      background: transparent;
+      color: transparent;
+      caret-color: var(--text-primary);
+      resize: none;
+      outline: none;
+      overflow: auto;
+      z-index: 2;
+    }
+    #sqlInput::selection {
+      background: var(--accent-ring);
+      color: transparent;
+    }
+
+    .tok-kw { color: var(--sql-kw); font-weight: 600; }
+    .tok-fn { color: var(--sql-fn); font-weight: 600; }
+    .tok-str { color: var(--sql-str); }
+    .tok-num { color: var(--sql-num); }
+    .tok-op { color: var(--sql-op); }
+    .tok-comment { color: var(--sql-comment); font-style: italic; }
+    .tok-ident { color: var(--sql-ident); }
+
+    /* Line numbers gutter */
+    #lineNumbers {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 13.5px;
+      line-height: 1.65;
+      padding: 12px 10px 12px 8px;
+      text-align: right;
+      user-select: none;
+      color: var(--text-muted);
+      background-color: var(--bg-subtle);
+      border-right: 1px solid var(--border);
+      min-width: 44px;
+      overflow: hidden;
+    }
+
+    /* Resizer bars */
+    .resizer-h {
+      height: 5px;
+      cursor: row-resize;
+      background-color: var(--border);
+      transition: background-color 0.15s;
+    }
+    .resizer-h:hover, .resizer-h.active {
+      background-color: var(--accent);
+    }
+
+    /* Table styling */
+    .data-grid th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-strong);
+      border-right: 1px solid var(--border);
+    }
+    .data-grid td {
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+    .data-grid tbody tr:hover {
+      background-color: var(--bg-hover);
+    }
+
+    /* Drag & Drop overlay */
+    #dropOverlay {
+      background: rgba(13, 15, 14, 0.55);
+      backdrop-filter: blur(4px);
+    }
+    html.light #dropOverlay {
+      background: rgba(248, 250, 248, 0.78);
+    }
+
+    /* Toast animation */
+    @keyframes slideUp {
+      from { transform: translateY(12px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-in {
+      animation: slideUp 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col select-none">
+
+  <!-- Hidden File Input -->
+  <input id="fileInput" type="file" accept=".csv,.xlsx,.xls" class="hidden" multiple />
+
+  <!-- Top IDE Toolbar -->
+  <header class="surface border-b h-14 px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 z-30">
+    <!-- Left: Branding & Mobile Sidebar Toggle -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="toggleSidebarBtn" title="Toggle Explorer Sidebar" class="p-2 rounded-lg hover:bg-[var(--bg-hover)] text-sub transition md:hidden">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </button>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shadow-sm" style="background: var(--accent); color: #0D1F12;">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+          </svg>
+        </div>
+        <div class="leading-tight hidden sm:block">
+          <div class="font-bold text-sm tracking-tight text-main flex items-center gap-1.5">
+            SheetSQL <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded accent-badge">IDE</span>
+          </div>
+          <div class="text-[11px] text-dim">In-browser CSV / XLSX SQL Engine</div>
+        </div>
+      </div>
+
+      <!-- Divider -->
+      <div class="h-6 w-px bg-[var(--border)] mx-1 hidden md:block"></div>
+
+      <!-- Upload & Sample Buttons -->
+      <button id="uploadBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold run-btn shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+        </svg>
+        <span>Upload File</span>
+      </button>
+
+      <button id="loadSampleBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium pill-btn shrink-0" title="Load sample sales & products tables to test instantly">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375" />
+        </svg>
+        <span class="hidden lg:inline">Load Sample</span>
+        <span class="lg:hidden">Sample</span>
+      </button>
+
+      <!-- Active Table / Sheet Selector -->
+      <div id="tableSelectorWrap" class="hidden items-center gap-1.5 ml-1">
+        <span class="text-[11px] text-dim hidden xl:inline">Active Table:</span>
+        <select id="tableSelector" class="text-xs font-mono font-medium rounded-lg px-2.5 py-1.5 subtle border text-main focus:outline-none focus:ring-2 focus:ring-[var(--accent-ring)] max-w-[160px] truncate cursor-pointer">
+        </select>
+      </div>
+    </div>
+
+    <!-- Right: Export & Theme Toggle -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="exportCsvBtn" disabled class="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium pill-btn disabled:opacity-40 disabled:pointer-events-none" title="Export current query results to CSV">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        </svg>
+        <span>CSV</span>
+      </button>
+
+      <button id="exportJsonBtn" disabled class="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium pill-btn disabled:opacity-40 disabled:pointer-events-none" title="Export current query results to JSON">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+        </svg>
+        <span>JSON</span>
+      </button>
+
+      <div class="h-5 w-px bg-[var(--border)] mx-1 hidden sm:block"></div>
+
+      <!-- Theme Toggle (White / Black) -->
+      <button id="themeToggleBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium pill-btn" title="Switch Light (White) / Dark (Black) Theme">
+        <svg id="iconSun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+        </svg>
+        <svg id="iconMoon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+        </svg>
+        <span id="themeLabel" class="hidden md:inline">Dark</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex flex-1 min-h-0 overflow-hidden relative">
+
+    <!-- Left Sidebar (Schema Explorer, History, Quick Stats) -->
+    <aside id="sidebar" class="surface border-r w-72 shrink-0 flex flex-col min-h-0 z-20 absolute md:relative inset-y-0 left-0 transform -translate-x-full md:translate-x-0 transition-transform duration-200 shadow-xl md:shadow-none">
+      <!-- Sidebar Tabs -->
+      <div class="flex border-b border-[var(--border)] text-xs font-medium shrink-0">
+        <button data-tab="schema" class="sidebar-tab flex-1 py-2.5 text-center border-b-2 transition font-semibold" style="border-color: var(--accent-strong); color: var(--accent-strong); background: var(--accent-soft);">
+          Schema
+        </button>
+        <button data-tab="history" class="sidebar-tab flex-1 py-2.5 text-center border-b-2 border-transparent text-dim hover:text-main transition">
+          History
+        </button>
+        <button data-tab="stats" class="sidebar-tab flex-1 py-2.5 text-center border-b-2 border-transparent text-dim hover:text-main transition">
+          Stats
+        </button>
+      </div>
+
+      <!-- Tab: Schema Explorer -->
+      <div id="tab-schema" class="tab-panel flex-1 overflow-y-auto p-3 space-y-2 select-text">
+        <div class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-dim mb-1">
+          <span>Loaded Tables</span>
+          <span id="tableCountBadge" class="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-sub">0</span>
+        </div>
+        <div id="schemaTree" class="space-y-2">
+          <div class="text-xs text-dim py-6 text-center px-3 border border-dashed border-[var(--border-strong)] rounded-xl">
+            No tables loaded yet.<br />Upload a CSV/XLSX file or click <strong>Sample</strong> to explore.
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: History -->
+      <div id="tab-history" class="tab-panel hidden flex-1 overflow-y-auto p-3 space-y-2 select-text">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-dim">Query History</span>
+          <button id="clearHistoryBtn" class="text-[11px] text-dim hover:text-red-500 transition">Clear All</button>
+        </div>
+        <div id="historyList" class="space-y-1.5">
+          <div class="text-xs text-dim py-6 text-center">No queries executed yet.</div>
+        </div>
+      </div>
+
+      <!-- Tab: Quick Stats -->
+      <div id="tab-stats" class="tab-panel hidden flex-1 overflow-y-auto p-3 space-y-3 select-text">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-dim">Dataset Overview</div>
+        <div id="statsContent" class="space-y-2.5">
+          <div class="text-xs text-dim py-6 text-center">Load a table to view summary statistics.</div>
+        </div>
+      </div>
+
+      <!-- Sidebar Footer Hint -->
+      <div class="p-2.5 border-t border-[var(--border)] text-[11px] text-dim flex items-center justify-between shrink-0 subtle">
+        <span>Click column to insert</span>
+        <kbd class="px-1.5 py-0.5 rounded border border-[var(--border-strong)] text-[10px] font-mono bg-[var(--bg-surface)]">Ctrl+↵ Run</kbd>
+      </div>
+    </aside>
+
+    <!-- Center IDE Area -->
+    <main class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+
+      <!-- Empty State Dropzone (Shown when no file is loaded) -->
+      <div id="emptyState" class="flex-1 flex items-center justify-center p-6 overflow-y-auto">
+        <div class="max-w-xl w-full surface border-2 border-dashed border-[var(--border-strong)] rounded-2xl p-8 sm:p-10 text-center space-y-5 shadow-sm hover:border-[var(--accent)] transition">
+          <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center" style="background: var(--accent-soft); color: var(--accent-strong); border: 1px solid var(--accent-border);">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m6.75 12l-3-3m0 0l-3 3m3-3v6m-1.5-15H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h1 class="text-xl font-bold text-main">Query Excel & CSV Files Like a Database</h1>
+            <p class="text-sm text-sub max-w-md mx-auto">
+              Drag & drop <span class="font-mono text-xs px-1.5 py-0.5 rounded bg-[var(--bg-subtle)]">.xlsx</span>,
+              <span class="font-mono text-xs px-1.5 py-0.5 rounded bg-[var(--bg-subtle)]">.xls</span>, or
+              <span class="font-mono text-xs px-1.5 py-0.5 rounded bg-[var(--bg-subtle)]">.csv</span> files here.
+              Runs 100% locally in your browser with zero uploads.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button id="emptyUploadBtn" class="px-5 py-2.5 rounded-xl text-sm font-semibold run-btn flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+              </svg>
+              Choose File(s)
+            </button>
+            <button id="emptySampleBtn" class="px-5 py-2.5 rounded-xl text-sm font-medium pill-btn">
+              Try Sample Dataset (2 Tables for JOIN)
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-3 pt-4 border-t border-[var(--border)] text-left">
+            <div class="p-2.5 rounded-xl subtle border">
+              <div class="text-xs font-semibold text-main">Smart Builder</div>
+              <div class="text-[11px] text-dim mt-0.5">One-click SQL clauses & dynamic column chips</div>
+            </div>
+            <div class="p-2.5 rounded-xl subtle border">
+              <div class="text-xs font-semibold text-main">Full SQL Support</div>
+              <div class="text-[11px] text-dim mt-0.5">WHERE, GROUP BY, JOIN, LIKE, AVG, SUM</div>
+            </div>
+            <div class="p-2.5 rounded-xl subtle border">
+              <div class="text-xs font-semibold text-main">100% Private</div>
+              <div class="text-[11px] text-dim mt-0.5">All parsing & querying stays in memory</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active IDE Split Pane (Shown once a file or sample is loaded) -->
+      <div id="ideWorkspace" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+
+        <!-- Top Pane: Query Builder + SQL Editor -->
+        <section id="editorPane" class="flex flex-col surface shrink-0 min-h-[200px]" style="height: 46%;">
+
+          <!-- Interactive Query Builder / Suggestion Toolbar -->
+          <div class="border-b border-[var(--border)] subtle px-3 py-2 space-y-1.5 shrink-0 overflow-x-auto">
+            <!-- Row 1: SQL Keywords & Clauses -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-dim mr-1 shrink-0">Clauses</span>
+              <button data-snippet="SELECT * FROM {TABLE} LIMIT 50;" data-replace="true" class="pill-btn text-[11px] font-mono font-semibold px-2 py-1 rounded-md">SELECT *</button>
+              <button data-snippet="SELECT " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">SELECT</button>
+              <button data-snippet="FROM {TABLE} " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">FROM</button>
+              <button data-snippet="WHERE " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">WHERE</button>
+              <button data-snippet="AND " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">AND</button>
+              <button data-snippet="OR " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">OR</button>
+              <button data-snippet="GROUP BY " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">GROUP BY</button>
+              <button data-snippet="ORDER BY " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">ORDER BY</button>
+              <button data-snippet="DESC " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">DESC</button>
+              <button data-snippet="LIMIT 10" class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">LIMIT 10</button>
+              <button data-snippet="DISTINCT " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">DISTINCT</button>
+              <button data-snippet="JOIN " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">JOIN</button>
+
+              <span class="h-4 w-px bg-[var(--border-strong)] mx-0.5 hidden sm:inline"></span>
+
+              <button data-snippet="COUNT(*) " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">COUNT(*)</button>
+              <button data-snippet="SUM()" class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">SUM()</button>
+              <button data-snippet="AVG()" class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">AVG()</button>
+              <button data-snippet="MIN()" class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">MIN()</button>
+              <button data-snippet="MAX()" class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">MAX()</button>
+
+              <span class="h-4 w-px bg-[var(--border-strong)] mx-0.5 hidden sm:inline"></span>
+
+              <button data-snippet="= " class="pill-btn text-[11px] font-mono px-1.5 py-1 rounded-md">=</button>
+              <button data-snippet="!= " class="pill-btn text-[11px] font-mono px-1.5 py-1 rounded-md">!=</button>
+              <button data-snippet="> " class="pill-btn text-[11px] font-mono px-1.5 py-1 rounded-md">&gt;</button>
+              <button data-snippet="< " class="pill-btn text-[11px] font-mono px-1.5 py-1 rounded-md">&lt;</button>
+              <button data-snippet=">= " class="pill-btn text-[11px] font-mono px-1.5 py-1 rounded-md">&gt;=</button>
+              <button data-snippet="<= " class="pill-btn text-[11px] font-mono px-1.5 py-1 rounded-md">&lt;=</button>
+              <button data-snippet="LIKE '%%' " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">LIKE '%%'</button>
+              <button data-snippet="IS NULL " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">IS NULL</button>
+              <button data-snippet="IS NOT NULL " class="pill-btn text-[11px] font-mono px-2 py-1 rounded-md">IS NOT NULL</button>
+            </div>
+
+            <!-- Row 2: Dynamic Column-Aware Chips -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-dim mr-1 shrink-0">Columns</span>
+              <div id="dynamicColumnChips" class="flex items-center gap-1.5 flex-wrap"></div>
+            </div>
+
+            <!-- Row 3: Smart One-Click Query Suggestions -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-dim mr-1 shrink-0">Suggest</span>
+              <div id="smartSuggestions" class="flex items-center gap-1.5 flex-wrap"></div>
+            </div>
+          </div>
+
+          <!-- Editor Action Bar -->
+          <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0 surface">
+            <div class="flex items-center gap-2">
+              <button id="runQueryBtn" class="run-btn px-3.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                Run Query
+                <span class="opacity-70 font-mono text-[10px] hidden sm:inline">Ctrl+↵</span>
+              </button>
+              <button id="formatSqlBtn" class="pill-btn px-2.5 py-1 rounded-lg text-xs font-medium">Format</button>
+              <button id="clearEditorBtn" class="pill-btn px-2.5 py-1 rounded-lg text-xs font-medium">Clear</button>
+            </div>
+            <div id="editorHint" class="text-[11px] text-dim hidden md:block">
+              Tip: Type to see column & keyword autocomplete
+            </div>
+          </div>
+
+          <!-- SQL Code Editor Area -->
+          <div class="flex-1 flex min-h-0 relative overflow-hidden">
+            <div id="lineNumbers">1</div>
+            <div class="editor-wrap flex-1 min-w-0 h-full relative">
+              <pre id="sqlHighlight" class="editor-layer" aria-hidden="true"></pre>
+              <textarea
+                id="sqlInput"
+                class="editor-layer"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                autocorrect="off"
+                placeholder="-- Write SQL here or click buttons above&#10;SELECT * FROM table LIMIT 50;"
+              ></textarea>
+
+              <!-- Real-time Autocomplete Dropdown -->
+              <div id="autocompleteMenu" class="hidden absolute z-40 w-64 max-h-56 overflow-y-auto surface border border-[var(--border-strong)] rounded-xl shadow-xl py-1 text-xs font-mono">
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Vertical Resizer -->
+        <div id="paneResizer" class="resizer-h shrink-0" title="Drag to resize editor and results"></div>
+
+        <!-- Bottom Pane: Results Data Grid -->
+        <section id="resultsPane" class="flex-1 flex flex-col min-h-[150px] overflow-hidden surface">
+
+          <!-- Results Toolbar -->
+          <div class="px-3 py-2 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 shrink-0 subtle">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="text-xs font-semibold text-main">Results</span>
+              <span id="statusBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full accent-badge">Ready</span>
+              <span id="execTime" class="text-[11px] text-dim font-mono"></span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <!-- Quick Search / Filter inside Results -->
+              <div class="relative">
+                <svg class="w-3.5 h-3.5 text-dim absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                </svg>
+                <input
+                  id="resultFilter"
+                  type="text"
+                  placeholder="Filter results..."
+                  class="text-xs pl-8 pr-2.5 py-1 rounded-lg surface border border-[var(--border)] text-main focus:outline-none focus:ring-2 focus:ring-[var(--accent-ring)] w-36 sm:w-48"
+                />
+              </div>
+
+              <!-- Pagination Controls -->
+              <div id="paginationWrap" class="hidden items-center gap-1 text-xs">
+                <button id="prevPageBtn" class="pill-btn px-2 py-1 rounded-md disabled:opacity-40">&larr;</button>
+                <span id="pageInfo" class="font-mono text-[11px] text-sub px-1">1 / 1</span>
+                <button id="nextPageBtn" class="pill-btn px-2 py-1 rounded-md disabled:opacity-40">&rarr;</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Error Banner -->
+          <div id="errorBanner" class="hidden px-4 py-3 bg-red-500/10 border-b border-red-500/30 text-red-600 dark:text-red-400 text-xs font-mono flex items-start gap-2 shrink-0 select-text">
+            <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+            </svg>
+            <div id="errorMessage" class="break-words flex-1"></div>
+          </div>
+
+          <!-- Scrollable Results Table -->
+          <div class="flex-1 overflow-auto select-text" id="resultsScroll">
+            <table id="resultsTable" class="data-grid w-full border-collapse text-xs font-mono">
+              <thead id="resultsHead"></thead>
+              <tbody id="resultsBody"></tbody>
+            </table>
+            <div id="resultsEmpty" class="h-full flex items-center justify-center text-xs text-dim p-6">
+              Run a query to inspect results.
+            </div>
+          </div>
+
+          <!-- Status Footer -->
+          <div class="px-3 py-1 border-t border-[var(--border)] subtle text-[11px] text-dim flex items-center justify-between shrink-0">
+            <span id="footerInfo">Powered by SheetJS &amp; AlaSQL • 100% client-side</span>
+            <span>50 rows / page</span>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Drag & Drop Fullscreen Overlay -->
+  <div id="dropOverlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-6 pointer-events-none">
+    <div class="border-2 border-dashed rounded-3xl px-12 py-10 text-center shadow-2xl" style="border-color: var(--accent); background: var(--bg-surface);">
+      <div class="text-lg font-bold text-main">Drop your CSV / XLSX file here</div>
+      <div class="text-xs text-dim mt-1">Each Excel sheet will be loaded as a separate queryable table</div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /*************************************************************************
+     * SheetSQL IDE — State & Core Logic
+     *************************************************************************/
+    const PAGE_SIZE = 50;
+    const HISTORY_KEY = 'sheetsql_history_v1';
+    const THEME_KEY = 'sheetsql_theme_v1';
+
+    const state = {
+      tables: {},         // { tableName: { rows: [], columns: [{ name, type }], fileName, sheetName } }
+      activeTable: null,  // currently selected table name
+      rawResults: [],     // full query result rows
+      filteredResults: [],// after quick search filter
+      resultCols: [],     // column order for results grid
+      sortCol: null,
+      sortDir: 'asc',
+      page: 1,
+      history: [],
+      acItems: [],        // active autocomplete items
+      acIndex: 0
+    };
+
+    const SQL_KEYWORDS = [
+      'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'GROUP BY', 'ORDER BY',
+      'ASC', 'DESC', 'LIMIT', 'OFFSET', 'DISTINCT', 'AS', 'JOIN', 'LEFT JOIN',
+      'RIGHT JOIN', 'INNER JOIN', 'ON', 'HAVING', 'UNION', 'ALL', 'CASE',
+      'WHEN', 'THEN', 'ELSE', 'END', 'LIKE', 'IN', 'BETWEEN', 'IS NULL',
+      'IS NOT NULL', 'TRUE', 'FALSE', 'NULL'
+    ];
+    const SQL_FUNCTIONS = ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ROUND', 'UPPER', 'LOWER', 'LENGTH', 'COALESCE'];
+
+    // DOM Elements
+    const el = (id) => document.getElementById(id);
+    const fileInput = el('fileInput');
+    const sqlInput = el('sqlInput');
+    const sqlHighlight = el('sqlHighlight');
+    const lineNumbers = el('lineNumbers');
+    const acMenu = el('autocompleteMenu');
+    const tableSelector = el('tableSelector');
+    const tableSelectorWrap = el('tableSelectorWrap');
+
+    /*************************************************************************
+     * Utilities: Toast, Escaping, Column Quoting, Type Inference
+     *************************************************************************/
+    function toast(msg, type = 'success') {
+      const div = document.createElement('div');
+      div.className = 'toast-in pointer-events-auto px-3.5 py-2 rounded-xl text-xs font-medium shadow-lg border flex items-center gap-2 surface text-main';
+      if (type === 'success') {
+        div.style.borderColor = 'var(--accent-border)';
+      } else if (type === 'error') {
+        div.style.borderColor = '#EF4444';
+      }
+      div.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${type === 'error' ? '#EF4444' : 'var(--accent)'}"></span><span>${escapeHtml(msg)}</span>`;
+      el('toastContainer').appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transition = 'opacity 0.25s';
+        setTimeout(() => div.remove(), 260);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function sanitizeTableName(name) {
+      let clean = String(name || 'table')
+        .replace(/\.(csv|xlsx|xls)$/i, '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .toLowerCase();
+      if (!clean || /^[0-9]/.test(clean)) clean = 't_' + clean;
+      return clean;
+    }
+
+    function quoteIdent(name) {
+      // Wrap in square brackets if contains spaces, special chars, or starts with digit
+      if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name) && !SQL_KEYWORDS.includes(name.toUpperCase())) {
+        return name;
+      }
+      return `[${name}]`;
+    }
+
+    function inferColumnType(rows, col) {
+      const sample = [];
+      for (let i = 0; i < Math.min(rows.length, 60); i++) {
+        const v = rows[i][col];
+        if (v !== null && v !== undefined && v !== '') sample.push(v);
+      }
+      if (!sample.length) return 'TEXT';
+      let numCount = 0, boolCount = 0, dateCount = 0;
+      for (const v of sample) {
+        if (typeof v === 'boolean' || v === 'true' || v === 'false') {
+          boolCount++;
+        } else if (typeof v === 'number' && !isNaN(v)) {
+          numCount++;
+        } else if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim())) {
+          numCount++;
+        } else if (v instanceof Date || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v.trim()) && !isNaN(Date.parse(v)))) {
+          dateCount++;
+        }
+      }
+      const total = sample.length;
+      if (numCount / total >= 0.8) return 'NUMBER';
+      if (boolCount / total >= 0.8) return 'BOOLEAN';
+      if (dateCount / total >= 0.8) return 'DATE';
+      return 'TEXT';
+    }
+
+    /*************************************************************************
+     * Theme Management (White / Black + Pale Green Accents)
+     *************************************************************************/
+    function applyTheme(mode) {
+      const html = document.documentElement;
+      if (mode === 'dark') {
+        html.classList.add('dark');
+        html.classList.remove('light');
+        el('iconSun').classList.remove('hidden');
+        el('iconMoon').classList.add('hidden');
+        el('themeLabel').textContent = 'Light';
+      } else {
+        html.classList.remove('dark');
+        html.classList.add('light');
+        el('iconSun').classList.add('hidden');
+        el('iconMoon').classList.remove('hidden');
+        el('themeLabel').textContent = 'Dark';
+      }
+      localStorage.setItem(THEME_KEY, mode);
+    }
+
+    function initTheme() {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark' || saved === 'light') {
+        applyTheme(saved);
+      } else {
+        applyTheme('light');
+      }
+    }
+
+    el('themeToggleBtn').addEventListener('click', () => {
+      const isDark = document.documentElement.classList.contains('dark');
+      applyTheme(isDark ? 'light' : 'dark');
+    });
+
+    /*************************************************************************
+     * File Parsing (SheetJS) & Table Registration (AlaSQL)
+     *************************************************************************/
+    function registerTable(tableName, rows, meta = {}) {
+      if (!rows || !rows.length) return;
+      const colSet = new Set();
+      rows.slice(0, 100).forEach(r => Object.keys(r).forEach(k => colSet.add(k)));
+      const columns = Array.from(colSet).map(name => ({
+        name,
+        type: inferColumnType(rows, name)
+      }));
+
+      // Normalize numeric values cleanly so AVG/SUM work effortlessly in AlaSQL
+      const numCols = columns.filter(c => c.type === 'NUMBER').map(c => c.name);
+      const cleanRows = rows.map(r => {
+        const obj = {};
+        for (const c of columns) {
+          let val = r[c.name];
+          if (val === undefined) val = null;
+          if (numCols.includes(c.name) && typeof val === 'string' && val.trim() !== '' && !isNaN(Number(val))) {
+            val = Number(val);
+          }
+          obj[c.name] = val;
+        }
+        return obj;
+      });
+
+      // Register in AlaSQL
+      alasql(`DROP TABLE IF EXISTS ${quoteIdent(tableName)}`);
+      alasql(`CREATE TABLE ${quoteIdent(tableName)}`);
+      alasql.tables[tableName].data = cleanRows;
+
+      state.tables[tableName] = {
+        rows: cleanRows,
+        columns,
+        fileName: meta.fileName || tableName,
+        sheetName: meta.sheetName || tableName
+      };
+    }
+
+    function handleFiles(files) {
+      if (!files || !files.length) return;
+      let loadedTables = [];
+
+      Array.from(files).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+            const baseName = sanitizeTableName(file.name);
+
+            workbook.SheetNames.forEach((sheetName) => {
+              const ws = workbook.Sheets[sheetName];
+              const rows = XLSX.utils.sheet_to_json(ws, { defval: null });
+              if (!rows.length) return;
+
+              const tableName = workbook.SheetNames.length > 1
+                ? sanitizeTableName(`${baseName}_${sheetName}`)
+                : baseName;
+
+              registerTable(tableName, rows, { fileName: file.name, sheetName });
+              loadedTables.push(tableName);
+            });
+
+            if (loadedTables.length) {
+              activateWorkspace(loadedTables[0]);
+              toast(`Loaded ${loadedTables.length} table(s) from ${file.name}`);
+            } else {
+              toast(`No data rows found in ${file.name}`, 'error');
+            }
+          } catch (err) {
+            console.error(err);
+            toast(`Failed to parse ${file.name}: ${err.message}`, 'error');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    function loadSampleDataset() {
+      const salesRows = [
+        { order_id: 1001, order_date: '2026-01-05', region: 'North', rep: 'Aarav Sharma', product_id: 'P101', units: 12, unit_price: 249.00, revenue: 2988.00, status: 'Completed' },
+        { order_id: 1002, order_date: '2026-01-08', region: 'South', rep: 'Priya Nair', product_id: 'P102', units: 5, unit_price: 599.00, revenue: 2995.00, status: 'Completed' },
+        { order_id: 1003, order_date: '2026-01-12', region: 'West', rep: 'Rohan Mehta', product_id: 'P103', units: 20, unit_price: 89.00, revenue: 1780.00, status: 'Completed' },
+        { order_id: 1004, order_date: '2026-01-15', region: 'East', rep: 'Sneha Roy', product_id: 'P101', units: 8, unit_price: 249.00, revenue: 1992.00, status: 'Pending' },
+        { order_id: 1005, order_date: '2026-01-18', region: 'North', rep: 'Aarav Sharma', product_id: 'P104', units: 3, unit_price: 1299.00, revenue: 3897.00, status: 'Completed' },
+        { order_id: 1006, order_date: '2026-01-21', region: 'South', rep: 'Karthik Iyer', product_id: 'P105', units: 15, unit_price: 149.00, revenue: 2235.00, status: 'Completed' },
+        { order_id: 1007, order_date: '2026-01-24', region: 'West', rep: 'Rohan Mehta', product_id: 'P102', units: 4, unit_price: 599.00, revenue: 2396.00, status: 'Refunded' },
+        { order_id: 1008, order_date: '2026-02-02', region: 'East', rep: 'Sneha Roy', product_id: 'P103', units: 32, unit_price: 89.00, revenue: 2848.00, status: 'Completed' },
+        { order_id: 1009, order_date: '2026-02-06', region: 'North', rep: 'Diya Kapoor', product_id: 'P105', units: 9, unit_price: 149.00, revenue: 1341.00, status: 'Completed' },
+        { order_id: 1010, order_date: '2026-02-11', region: 'South', rep: 'Priya Nair', product_id: 'P104', units: 6, unit_price: 1299.00, revenue: 7794.00, status: 'Completed' },
+        { order_id: 1011, order_date: '2026-02-14', region: 'West', rep: 'Rohan Mehta', product_id: 'P101', units: 14, unit_price: 249.00, revenue: 3486.00, status: 'Completed' },
+        { order_id: 1012, order_date: '2026-02-19', region: 'East', rep: 'Vikram Das', product_id: 'P102', units: 7, unit_price: 599.00, revenue: 4193.00, status: 'Pending' }
+      ];
+
+      const productsRows = [
+        { product_id: 'P101', product_name: 'CloudDesk Monitor 27"', category: 'Hardware', cost: 160.00 },
+        { product_id: 'P102', product_name: 'ErgoFlow Standing Desk', category: 'Furniture', cost: 390.00 },
+        { product_id: 'P103', product_name: 'Pulse Mechanical Keyboard', category: 'Peripherals', cost: 45.00 },
+        { product_id: 'P104', product_name: 'AeroBook Pro Dock', category: 'Hardware', cost: 820.00 },
+        { product_id: 'P105', product_name: 'QuietWave Wireless Mouse', category: 'Peripherals', cost: 72.00 }
+      ];
+
+      registerTable('sales_data', salesRows, { fileName: 'sample_workbook.xlsx', sheetName: 'sales_data' });
+      registerTable('products', productsRows, { fileName: 'sample_workbook.xlsx', sheetName: 'products' });
+
+      activateWorkspace('sales_data');
+      toast('Sample tables loaded: sales_data & products');
+    }
+
+    function activateWorkspace(tableName) {
+      el('emptyState').classList.add('hidden');
+      el('ideWorkspace').classList.remove('hidden');
+      el('ideWorkspace').classList.add('flex');
+      tableSelectorWrap.classList.remove('hidden');
+      tableSelectorWrap.classList.add('flex');
+
+      state.activeTable = tableName;
+      renderTableSelector();
+      renderSchemaTree();
+      renderDynamicChipsAndSuggestions();
+      renderStats();
+
+      // Set default query & run immediately
+      const defaultSql = `SELECT * FROM ${quoteIdent(tableName)} LIMIT 50;`;
+      sqlInput.value = defaultSql;
+      updateEditorVisuals();
+      executeQuery(defaultSql);
+    }
+
+    /*************************************************************************
+     * Sidebar Rendering: Schema Tree, History, Quick Stats
+     *************************************************************************/
+    function renderTableSelector() {
+      const names = Object.keys(state.tables);
+      tableSelector.innerHTML = names.map(n => `<option value="${escapeHtml(n)}" ${n === state.activeTable ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('');
+      el('tableCountBadge').textContent = names.length;
+    }
+
+    tableSelector.addEventListener('change', () => {
+      state.activeTable = tableSelector.value;
+      renderSchemaTree();
+      renderDynamicChipsAndSuggestions();
+      renderStats();
+    });
+
+    function renderSchemaTree() {
+      const container = el('schemaTree');
+      const names = Object.keys(state.tables);
+      if (!names.length) return;
+
+      container.innerHTML = names.map(name => {
+        const tbl = state.tables[name];
+        const isActive = name === state.activeTable;
+        const colsHtml = tbl.columns.map(c => {
+          const badgeColor = c.type === 'NUMBER'
+            ? 'text-indigo-600 dark:text-indigo-300 bg-indigo-500/10'
+            : c.type === 'DATE'
+            ? 'text-amber-600 dark:text-amber-300 bg-amber-500/10'
+            : c.type === 'BOOLEAN'
+            ? 'text-purple-600 dark:text-purple-300 bg-purple-500/10'
+            : 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10';
+          return `
+            <button
+              data-insert-col="${escapeHtml(quoteIdent(c.name))}"
+              class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-[var(--bg-hover)] text-left group transition"
+              title="Click to insert ${escapeHtml(quoteIdent(c.name))}"
+            >
+              <span class="font-mono text-[11.5px] text-main truncate group-hover:text-[var(--accent-strong)]">${escapeHtml(c.name)}</span>
+              <span class="text-[9.5px] font-mono px-1.5 py-0.5 rounded shrink-0 ${badgeColor}">${c.type}</span>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="border rounded-xl overflow-hidden ${isActive ? 'border-[var(--accent-border)]' : 'border-[var(--border)]'}">
+            <button data-select-table="${escapeHtml(name)}" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition ${isActive ? 'accent-badge' : 'subtle hover:bg-[var(--bg-hover)]'}">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375" />
+                </svg>
+                <span class="font-mono text-xs font-semibold truncate">${escapeHtml(name)}</span>
+              </div>
+              <span class="text-[10px] font-mono opacity-80 shrink-0">${tbl.rows.length.toLocaleString()} rows</span>
+            </button>
+            <div class="p-1.5 space-y-0.5 surface">
+              ${colsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-insert-col]').forEach(btn => {
+        btn.addEventListener('click', () => insertAtCursor(btn.dataset.insertCol + ' '));
+      });
+      container.querySelectorAll('[data-select-table]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTable = btn.dataset.selectTable;
+          tableSelector.value = state.activeTable;
+          renderSchemaTree();
+          renderDynamicChipsAndSuggestions();
+          renderStats();
+        });
+      });
+    }
+
+    function renderStats() {
+      const box = el('statsContent');
+      const tbl = state.tables[state.activeTable];
+      if (!tbl) return;
+
+      const numCols = tbl.columns.filter(c => c.type === 'NUMBER');
+      const textCols = tbl.columns.filter(c => c.type === 'TEXT');
+
+      let html = `
+        <div class="grid grid-cols-2 gap-2">
+          <div class="p-2.5 rounded-xl subtle border">
+            <div class="text-[10px] text-dim uppercase font-semibold">Rows</div>
+            <div class="text-base font-bold font-mono text-main mt-0.5">${tbl.rows.length.toLocaleString()}</div>
+          </div>
+          <div class="p-2.5 rounded-xl subtle border">
+            <div class="text-[10px] text-dim uppercase font-semibold">Columns</div>
+            <div class="text-base font-bold font-mono text-main mt-0.5">${tbl.columns.length}</div>
+          </div>
+        </div>
+        <div class="p-2.5 rounded-xl subtle border text-xs">
+          <div class="text-[10px] text-dim uppercase font-semibold mb-1">Active Table</div>
+          <div class="font-mono font-semibold text-main break-all">${escapeHtml(state.activeTable)}</div>
+          <div class="text-[11px] text-dim mt-0.5">Numeric: ${numCols.length} • Text: ${textCols.length}</div>
+        </div>
+      `;
+
+      if (numCols.length) {
+        const c = numCols[0].name;
+        const vals = tbl.rows.map(r => r[c]).filter(v => typeof v === 'number' && !isNaN(v));
+        if (vals.length) {
+          const sum = vals.reduce((a, b) => a + b, 0);
+          const avg = sum / vals.length;
+          html += `
+            <div class="p-2.5 rounded-xl border space-y-1 text-xs" style="border-color: var(--accent-border); background: var(--accent-soft);">
+              <div class="text-[10px] uppercase font-semibold" style="color: var(--accent-strong);">Quick Metric: ${escapeHtml(c)}</div>
+              <div class="flex justify-between font-mono text-[11px]"><span>SUM</span><span class="font-semibold">${sum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span></div>
+              <div class="flex justify-between font-mono text-[11px]"><span>AVG</span><span class="font-semibold">${avg.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span></div>
+              <div class="flex justify-between font-mono text-[11px]"><span>MIN / MAX</span><span class="font-semibold">${Math.min(...vals).toLocaleString()} / ${Math.max(...vals).toLocaleString()}</span></div>
+            </div>
+          `;
+        }
+      }
+      box.innerHTML = html;
+    }
+
+    function renderHistory() {
+      const list = el('historyList');
+      if (!state.history.length) {
+        list.innerHTML = '<div class="text-xs text-dim py-6 text-center">No queries executed yet.</div>';
+        return;
+      }
+      list.innerHTML = state.history.map((item, idx) => `
+        <button data-hist-idx="${idx}" class="w-full text-left p-2 rounded-xl border border-[var(--border)] subtle hover:border-[var(--accent-border)] transition group">
+          <div class="font-mono text-[11px] text-main line-clamp-2 group-hover:text-[var(--accent-strong)]">${escapeHtml(item.sql)}</div>
+          <div class="flex items-center justify-between text-[10px] text-dim mt-1 font-mono">
+            <span>${item.rows} rows</span>
+            <span>${item.time}</span>
+          </div>
+        </button>
+      `).join('');
+
+      list.querySelectorAll('[data-hist-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.history[Number(btn.dataset.histIdx)];
+          if (item) {
+            sqlInput.value = item.sql;
+            updateEditorVisuals();
+            executeQuery(item.sql);
+          }
+        });
+      });
+    }
+
+    function addHistory(sql, rowCount) {
+      const trimmed = sql.trim();
+      if (!trimmed) return;
+      state.history = state.history.filter(h => h.sql !== trimmed);
+      state.history.unshift({
+        sql: trimmed,
+        rows: rowCount,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      if (state.history.length > 25) state.history.pop();
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history));
+      renderHistory();
+    }
+
+    el('clearHistoryBtn').addEventListener('click', () => {
+      state.history = [];
+      localStorage.removeItem(HISTORY_KEY);
+      renderHistory();
+    });
+
+    // Sidebar Tabs Switching
+    document.querySelectorAll('.sidebar-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.sidebar-tab').forEach(t => {
+          t.style.borderColor = 'transparent';
+          t.style.color = 'var(--text-muted)';
+          t.style.background = 'transparent';
+          t.classList.remove('font-semibold');
+        });
+        tab.style.borderColor = 'var(--accent-strong)';
+        tab.style.color = 'var(--accent-strong)';
+        tab.style.background = 'var(--accent-soft)';
+        tab.classList.add('font-semibold');
+
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        el(`tab-${tab.dataset.tab}`).classList.remove('hidden');
+      });
+    });
+
+    el('toggleSidebarBtn').addEventListener('click', () => {
+      el('sidebar').classList.toggle('-translate-x-full');
+    });
+
+    /*************************************************************************
+     * Dynamic Column Chips & Smart Suggestions
+     *************************************************************************/
+    function renderDynamicChipsAndSuggestions() {
+      const tbl = state.tables[state.activeTable];
+      if (!tbl) return;
+
+      const t = quoteIdent(state.activeTable);
+
+      // Column chips
+      el('dynamicColumnChips').innerHTML = tbl.columns.map(c => {
+        const q = quoteIdent(c.name);
+        return `<button data-col-chip="${escapeHtml(q)}" class="pill-col text-[11px] font-mono px-2 py-0.5 rounded-md" title="Type: ${c.type}">${escapeHtml(c.name)}</button>`;
+      }).join('');
+
+      el('dynamicColumnChips').querySelectorAll('[data-col-chip]').forEach(btn => {
+        btn.addEventListener('click', () => insertAtCursor(btn.dataset.colChip + ' '));
+      });
+
+      // Smart one-click query suggestions tailored to column types
+      const numCol = tbl.columns.find(c => c.type === 'NUMBER');
+      const textCol = tbl.columns.find(c => c.type === 'TEXT');
+      const suggestions = [];
+
+      if (textCol && numCol) {
+        const tc = quoteIdent(textCol.name);
+        const nc = quoteIdent(numCol.name);
+        suggestions.push({
+          label: `SUM(${numCol.name}) by ${textCol.name}`,
+          sql: `SELECT ${tc}, COUNT(*) AS cnt, ROUND(SUM(${nc}), 2) AS total_${sanitizeTableName(numCol.name)}\nFROM ${t}\nGROUP BY ${tc}\nORDER BY total_${sanitizeTableName(numCol.name)} DESC;`
+        });
+      }
+      if (numCol) {
+        const nc = quoteIdent(numCol.name);
+        suggestions.push({
+          label: `Top 10 by ${numCol.name}`,
+          sql: `SELECT * FROM ${t}\nORDER BY ${nc} DESC\nLIMIT 10;`
+        });
+        suggestions.push({
+          label: `AVG(${numCol.name})`,
+          sql: `SELECT ROUND(AVG(${nc}), 2) AS avg_val, MIN(${nc}) AS min_val, MAX(${nc}) AS max_val\nFROM ${t};`
+        });
+      }
+      if (textCol) {
+        const tc = quoteIdent(textCol.name);
+        suggestions.push({
+          label: `GROUP BY ${textCol.name}`,
+          sql: `SELECT ${tc}, COUNT(*) AS count\nFROM ${t}\nGROUP BY ${tc}\nORDER BY count DESC;`
+        });
+      }
+
+      // Multi-table JOIN suggestion if >1 table loaded
+      const tableNames = Object.keys(state.tables);
+      if (tableNames.length >= 2) {
+        const t1 = tableNames[0];
+        const t2 = tableNames[1];
+        const common = state.tables[t1].columns.find(c1 => state.tables[t2].columns.some(c2 => c2.name === c1.name));
+        if (common) {
+          const jc = quoteIdent(common.name);
+          suggestions.push({
+            label: `JOIN ${t1} + ${t2}`,
+            sql: `SELECT a.*, b.*\nFROM ${quoteIdent(t1)} a\nJOIN ${quoteIdent(t2)} b ON a.${jc} = b.${jc}\nLIMIT 50;`
+          });
+        }
+      }
+
+      el('smartSuggestions').innerHTML = suggestions.map((s, i) => `
+        <button data-sugg-idx="${i}" class="pill-btn text-[11px] font-medium px-2.5 py-0.5 rounded-full flex items-center gap-1" style="border-style: dashed; border-color: var(--accent-border);">
+          <span style="color: var(--accent-strong);">✦</span>
+          <span>${escapeHtml(s.label)}</span>
+        </button>
+      `).join('');
+
+      el('smartSuggestions').querySelectorAll('[data-sugg-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const s = suggestions[Number(btn.dataset.suggIdx)];
+          sqlInput.value = s.sql;
+          updateEditorVisuals();
+          executeQuery(s.sql);
+        });
+      });
+    }
+
+    // Bind static clause / operator buttons
+    document.querySelectorAll('[data-snippet]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tableIdent = state.activeTable ? quoteIdent(state.activeTable) : 'table_name';
+        const snippet = btn.dataset.snippet.replace(/\{TABLE\}/g, tableIdent);
+        if (btn.dataset.replace === 'true') {
+          sqlInput.value = snippet;
+          updateEditorVisuals();
+          sqlInput.focus();
+          executeQuery(snippet);
+        } else {
+          insertAtCursor(snippet);
+        }
+      });
+    });
+
+    function insertAtCursor(text) {
+      const start = sqlInput.selectionStart;
+      const end = sqlInput.selectionEnd;
+      const val = sqlInput.value;
+      sqlInput.value = val.slice(0, start) + text + val.slice(end);
+      const newPos = start + text.length;
+      // Place cursor inside parentheses or LIKE quotes nicely
+      if (text.endsWith('()')) {
+        sqlInput.selectionStart = sqlInput.selectionEnd = newPos - 1;
+      } else if (text.includes("'%%'")) {
+        sqlInput.selectionStart = sqlInput.selectionEnd = start + text.indexOf('%') + 1;
+      } else {
+        sqlInput.selectionStart = sqlInput.selectionEnd = newPos;
+      }
+      sqlInput.focus();
+      updateEditorVisuals();
+    }
+
+    /*************************************************************************
+     * SQL Syntax Highlighting, Line Numbers & Autocomplete
+     *************************************************************************/
+    function highlightSql(code) {
+      const kwRegex = new RegExp(`\\b(${SQL_KEYWORDS.join('|').replace(/ /g, '\\s+')})\\b`, 'gi');
+      const fnRegex = new RegExp(`\\b(${SQL_FUNCTIONS.join('|')})(?=\\s*\\()`, 'gi');
+
+      let html = escapeHtml(code);
+      // Comments
+      html = html.replace(/(--[^\n]*)/g, '<span class="tok-comment">$1</span>');
+      // Strings
+      html = html.replace(/('(?:''|[^'])*')/g, '<span class="tok-str">$1</span>');
+      // Bracket identifiers
+      html = html.replace(/(\[[^\]]+\])/g, '<span class="tok-ident">$1</span>');
+      // Numbers
+      html = html.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+      // Functions
+      html = html.replace(fnRegex, '<span class="tok-fn">$1</span>');
+      // Keywords
+      html = html.replace(kwRegex, '<span class="tok-kw">$1</span>');
+
+      return html + (code.endsWith('\n') ? ' ' : '');
+    }
+
+    function updateEditorVisuals() {
+      const val = sqlInput.value;
+      sqlHighlight.innerHTML = highlightSql(val);
+      const lines = val.split('\n').length;
+      lineNumbers.innerHTML = Array.from({ length: Math.max(lines, 1) }, (_, i) => i + 1).join('<br/>');
+      syncScroll();
+    }
+
+    function syncScroll() {
+      sqlHighlight.scrollTop = sqlInput.scrollTop;
+      sqlHighlight.scrollLeft = sqlInput.scrollLeft;
+      lineNumbers.scrollTop = sqlInput.scrollTop;
+    }
+
+    sqlInput.addEventListener('input', () => {
+      updateEditorVisuals();
+      updateAutocomplete();
+    });
+    sqlInput.addEventListener('scroll', syncScroll);
+
+    function getCurrentWord() {
+      const pos = sqlInput.selectionStart;
+      const before = sqlInput.value.slice(0, pos);
+      const match = before.match(/([a-zA-Z0-9_]+)$/);
+      return match ? { word: match[1], start: pos - match[1].length, end: pos } : null;
+    }
+
+    function updateAutocomplete() {
+      const cw = getCurrentWord();
+      if (!cw || cw.word.length < 1) {
+        acMenu.classList.add('hidden');
+        return;
+      }
+      const q = cw.word.toLowerCase();
+      const candidates = [];
+
+      // Active table columns first
+      const tbl = state.tables[state.activeTable];
+      if (tbl) {
+        tbl.columns.forEach(c => {
+          if (c.name.toLowerCase().includes(q)) {
+            candidates.push({ label: c.name, insert: quoteIdent(c.name), kind: c.type });
+          }
+        });
+      }
+      // Table names
+      Object.keys(state.tables).forEach(t => {
+        if (t.toLowerCase().includes(q)) {
+          candidates.push({ label: t, insert: quoteIdent(t), kind: 'TABLE' });
+        }
+      });
+      // SQL Keywords & Functions
+      SQL_KEYWORDS.forEach(k => {
+        if (k.toLowerCase().startsWith(q)) {
+          candidates.push({ label: k, insert: k, kind: 'KW' });
+        }
+      });
+      SQL_FUNCTIONS.forEach(f => {
+        if (f.toLowerCase().startsWith(q)) {
+          candidates.push({ label: f + '()', insert: f + '()', kind: 'FN' });
+        }
+      });
+
+      const unique = candidates.slice(0, 12);
+      if (!unique.length) {
+        acMenu.classList.add('hidden');
+        return;
+      }
+      state.acItems = unique;
+      state.acIndex = 0;
+
+      acMenu.innerHTML = unique.map((item, i) => `
+        <button data-ac-idx="${i}" class="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left transition ${i === 0 ? 'accent-badge' : 'hover:bg-[var(--bg-hover)] text-main'}">
+          <span class="truncate">${escapeHtml(item.label)}</span>
+          <span class="text-[9.5px] opacity-70 shrink-0">${item.kind}</span>
+        </button>
+      `).join('');
+
+      acMenu.style.top = '40px';
+      acMenu.style.left = '24px';
+      acMenu.classList.remove('hidden');
+
+      acMenu.querySelectorAll('[data-ac-idx]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          applyAutocomplete(Number(btn.dataset.acIdx));
+        });
+      });
+    }
+
+    function applyAutocomplete(idx) {
+      const item = state.acItems[idx];
+      const cw = getCurrentWord();
+      if (!item || !cw) return;
+      const val = sqlInput.value;
+      sqlInput.value = val.slice(0, cw.start) + item.insert + val.slice(cw.end);
+      const pos = cw.start + item.insert.length;
+      sqlInput.selectionStart = sqlInput.selectionEnd = item.insert.endsWith('()') ? pos - 1 : pos;
+      acMenu.classList.add('hidden');
+      updateEditorVisuals();
+      sqlInput.focus();
+    }
+
+    sqlInput.addEventListener('keydown', (e) => {
+      // Ctrl+Enter / Cmd+Enter to run query
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        acMenu.classList.add('hidden');
+        executeQuery(sqlInput.value);
+        return;
+      }
+      if (!acMenu.classList.contains('hidden')) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          state.acIndex = (state.acIndex + 1) % state.acItems.length;
+          highlightAcItem();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.acIndex = (state.acIndex - 1 + state.acItems.length) % state.acItems.length;
+          highlightAcItem();
+        } else if (e.key === 'Tab' || e.key === 'Enter') {
+          e.preventDefault();
+          applyAutocomplete(state.acIndex);
+        } else if (e.key === 'Escape') {
+          acMenu.classList.add('hidden');
+        }
+      }
+    });
+
+    function highlightAcItem() {
+      acMenu.querySelectorAll('[data-ac-idx]').forEach((btn, i) => {
+        if (i === state.acIndex) {
+          btn.classList.add('accent-badge');
+          btn.classList.remove('text-main');
+          btn.scrollIntoView({ block: 'nearest' });
+        } else {
+          btn.classList.remove('accent-badge');
+          btn.classList.add('text-main');
+        }
+      });
+    }
+
+    sqlInput.addEventListener('blur', () => setTimeout(() => acMenu.classList.add('hidden'), 150));
+
+    el('formatSqlBtn').addEventListener('click', () => {
+      let s = sqlInput.value.trim().replace(/\s+/g, ' ');
+      ['FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'JOIN'].forEach(kw => {
+        s = s.replace(new RegExp(`\\s+(${kw})\\b`, 'gi'), '\n$1');
+      });
+      sqlInput.value = s;
+      updateEditorVisuals();
+    });
+
+    el('clearEditorBtn').addEventListener('click', () => {
+      sqlInput.value = '';
+      updateEditorVisuals();
+      sqlInput.focus();
+    });
+
+    /*************************************************************************
+     * Query Execution & Results Grid (Sort, Filter, Pagination, Export)
+     *************************************************************************/
+    function executeQuery(sql) {
+      const cleaned = (sql || '').trim();
+      el('errorBanner').classList.add('hidden');
+
+      if (!cleaned) {
+        toast('Enter a SQL query first', 'error');
+        return;
+      }
+
+      const t0 = performance.now();
+      try {
+        const res = alasql(cleaned);
+        const dt = (performance.now() - t0).toFixed(1);
+
+        const rows = Array.isArray(res) ? res : (res !== undefined ? [{ result: res }] : []);
+        state.rawResults = rows;
+        state.filteredResults = rows;
+        state.resultCols = rows.length ? Object.keys(rows[0]) : [];
+        state.sortCol = null;
+        state.sortDir = 'asc';
+        state.page = 1;
+        el('resultFilter').value = '';
+
+        el('statusBadge').textContent = `${rows.length.toLocaleString()} row${rows.length === 1 ? '' : 's'}`;
+        el('execTime').textContent = `${dt} ms`;
+        el('exportCsvBtn').disabled = rows.length === 0;
+        el('exportJsonBtn').disabled = rows.length === 0;
+
+        addHistory(cleaned, rows.length);
+        renderResultsGrid();
+      } catch (err) {
+        const dt = (performance.now() - t0).toFixed(1);
+        el('statusBadge').textContent = 'Error';
+        el('execTime').textContent = `${dt} ms`;
+        el('errorMessage').textContent = err.message || String(err);
+        el('errorBanner').classList.remove('hidden');
+      }
+    }
+
+    function renderResultsGrid() {
+      const head = el('resultsHead');
+      const body = el('resultsBody');
+      const empty = el('resultsEmpty');
+      const rows = state.filteredResults;
+
+      if (!rows.length || !state.resultCols.length) {
+        head.innerHTML = '';
+        body.innerHTML = '';
+        empty.classList.remove('hidden');
+        el('paginationWrap').classList.add('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+
+      const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+      if (state.page > totalPages) state.page = totalPages;
+      const start = (state.page - 1) * PAGE_SIZE;
+      const slice = rows.slice(start, start + PAGE_SIZE);
+
+      // Pagination UI
+      el('paginationWrap').classList.remove('hidden');
+      el('paginationWrap').classList.add('flex');
+      el('pageInfo').textContent = `${state.page} / ${totalPages}`;
+      el('prevPageBtn').disabled = state.page <= 1;
+      el('nextPageBtn').disabled = state.page >= totalPages;
+
+      // Sticky Headers with Sort
+      head.innerHTML = `<tr>
+        <th class="px-2.5 py-2 text-right text-dim font-medium w-10">#</th>
+        ${state.resultCols.map(c => {
+          const arrow = state.sortCol === c ? (state.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
+          return `<th data-sort-col="${escapeHtml(c)}" class="px-3 py-2 text-left font-semibold text-main cursor-pointer hover:bg-[var(--bg-hover)] whitespace-nowrap transition">${escapeHtml(c)}<span class="text-[10px]" style="color:var(--accent-strong);">${arrow}</span></th>`;
+        }).join('')}
+      </tr>`;
+
+      head.querySelectorAll('[data-sort-col]').forEach(th => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.sortCol;
+          if (state.sortCol === col) {
+            state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sortCol = col;
+            state.sortDir = 'asc';
+          }
+          const dir = state.sortDir === 'asc' ? 1 : -1;
+          state.filteredResults.sort((a, b) => {
+            const va = a[col], vb = b[col];
+            if (va == null) return 1;
+            if (vb == null) return -1;
+            if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+            return String(va).localeCompare(String(vb)) * dir;
+          });
+          state.page = 1;
+          renderResultsGrid();
+        });
+      });
+
+      // Body rows
+      body.innerHTML = slice.map((r, i) => `
+        <tr>
+          <td class="px-2.5 py-1.5 text-right text-dim">${start + i + 1}</td>
+          ${state.resultCols.map(c => {
+            let v = r[c];
+            if (v instanceof Date) v = v.toISOString().split('T')[0];
+            if (v === null || v === undefined) {
+              return `<td class="px-3 py-1.5 text-dim italic whitespace-nowrap">NULL</td>`;
+            }
+            const isNum = typeof v === 'number';
+            return `<td class="px-3 py-1.5 whitespace-nowrap ${isNum ? 'text-right text-indigo-700 dark:text-indigo-300' : 'text-main'}">${escapeHtml(v)}</td>`;
+          }).join('')}
+        </tr>
+      `).join('');
+    }
+
+    el('resultFilter').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      if (!q) {
+        state.filteredResults = [...state.rawResults];
+      } else {
+        state.filteredResults = state.rawResults.filter(row =>
+          state.resultCols.some(c => String(row[c] ?? '').toLowerCase().includes(q))
+        );
+      }
+      state.page = 1;
+      renderResultsGrid();
+    });
+
+    el('prevPageBtn').addEventListener('click', () => {
+      if (state.page > 1) { state.page--; renderResultsGrid(); }
+    });
+    el('nextPageBtn').addEventListener('click', () => {
+      const total = Math.ceil(state.filteredResults.length / PAGE_SIZE);
+      if (state.page < total) { state.page++; renderResultsGrid(); }
+    });
+
+    el('runQueryBtn').addEventListener('click', () => executeQuery(sqlInput.value));
+
+    /*************************************************************************
+     * Export Results (CSV / JSON)
+     *************************************************************************/
+    function downloadBlob(content, fileName, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    el('exportCsvBtn').addEventListener('click', () => {
+      if (!state.filteredResults.length) return;
+      const ws = XLSX.utils.json_to_sheet(state.filteredResults);
+      const csv = XLSX.utils.sheet_to_csv(ws);
+      downloadBlob(csv, `${state.activeTable || 'query'}_results.csv`, 'text/csv;charset=utf-8;');
+      toast('Exported CSV');
+    });
+
+    el('exportJsonBtn').addEventListener('click', () => {
+      if (!state.filteredResults.length) return;
+      const json = JSON.stringify(state.filteredResults, null, 2);
+      downloadBlob(json, `${state.activeTable || 'query'}_results.json`, 'application/json');
+      toast('Exported JSON');
+    });
+
+    /*************************************************************************
+     * Drag & Drop + File Upload Triggers
+     *************************************************************************/
+    ['uploadBtn', 'emptyUploadBtn'].forEach(id => {
+      el(id).addEventListener('click', () => fileInput.click());
+    });
+    ['loadSampleBtn', 'emptySampleBtn'].forEach(id => {
+      el(id).addEventListener('click', loadSampleDataset);
+    });
+    fileInput.addEventListener('change', (e) => {
+      handleFiles(e.target.files);
+      fileInput.value = '';
+    });
+
+    let dragDepth = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragDepth++;
+      el('dropOverlay').classList.remove('hidden');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) el('dropOverlay').classList.add('hidden');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      el('dropOverlay').classList.add('hidden');
+      if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
+    });
+
+    /*************************************************************************
+     * Split Pane Resizer
+     *************************************************************************/
+    const resizer = el('paneResizer');
+    const editorPane = el('editorPane');
+    let isResizing = false;
+
+    resizer.addEventListener('mousedown', () => {
+      isResizing = true;
+      resizer.classList.add('active');
+      document.body.style.cursor = 'row-resize';
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isResizing) return;
+      const rect = el('ideWorkspace').getBoundingClientRect();
+      const pct = Math.min(75, Math.max(22, ((e.clientY - rect.top) / rect.height) * 100));
+      editorPane.style.height = pct + '%';
+    });
+    window.addEventListener('mouseup', () => {
+      if (!isResizing) return;
+      isResizing = false;
+      resizer.classList.remove('active');
+      document.body.style.cursor = '';
+    });
+
+    /*************************************************************************
+     * Init
+     *************************************************************************/
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      try {
+        const savedHist = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+        if (Array.isArray(savedHist)) state.history = savedHist;
+      } catch {}
+      renderHistory();
+      updateEditorVisuals();
+    });
+  </script>
+</body>
+</html>
